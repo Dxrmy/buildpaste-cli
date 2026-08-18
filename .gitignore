@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.schem
+*.litematic
+*.nbt
+.env
+.venv/
+env/
+venv/
+.idea/
+.vscode/
+builds/
+dist/
+*.egg-info/

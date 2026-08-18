@@ -1,0 +1,4 @@
+mcschematic>=0.1.0
+litemapy>=0.7.0
+nbtlib>=2.0.0
+requests>=2.28.0
