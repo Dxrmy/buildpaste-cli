@@ -1,12 +1,28 @@
 #!/usr/bin/env python3
 """
 BuildPaste CLI Downloader
-Downloads Minecraft builds from buildpaste.net as .schem (WorldEdit) or .litematic (Litematica).
-Features: Single-pass fast conversion, BlockState memoization, zero-dependency HTTP fallback,
-concurrent batch downloading, 1.20->1.21 component migration, and survival recipe unrolling.
+Downloads Minecraft builds from buildpaste.net as .schem (WorldEdit/Sponge) or .litematic (Litematica).
+Features:
+  - Single-pass high performance conversion & BlockState memoization
+  - Full NBT & TileEntity preservation (chests, items, campfires, banners)
+  - 1.20 -> 1.21 Component NBT migration (--1-21)
+  - Survival raw materials gathering breakdown with recipe usage tracking
+  - Structure rotation (0, 90, 180, 270 degrees)
+  - Multi-target & delimited input parsing (comma, semicolon, pipe, plus)
+  - Multi-threaded batch downloading from text files (-i, -j)
+  - Machine-readable JSON output mode (--json)
 """
 
-import sys, os, re, math, json, zlib, base64, argparse, urllib.request, urllib.error
+import sys
+import os
+import re
+import math
+import json
+import zlib
+import base64
+import argparse
+import urllib.request
+import urllib.error
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, Any, Optional, Tuple, List
@@ -32,15 +48,18 @@ except ImportError:
     Schematic = None
     TileEntity = None
 
-_B85 = "26s*7Wnh0`Y5*oM0K$H@X{p@=Vq5Y+Z4g7uW9`02U^vV5V`1oIX&m$1T#4e%U`y07Y0p&mZ7y%&U>s}6T#5r3VQ@xXVsx)lVo0rOWP-8zV#9z(Un4f%VQ@*OW8<2^U{kK<V{i9nVQ@)nVMi&_Z08c4U^vWkW?V<sVPy2<U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<4aU`zB5VQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<3rVq5Y+Z4g7uW8<17U^vV5V`1oIX&m$1T#4e%U`y07Y0p&mZ7y%&U>s}6T#5r3VQ@xXVsx)lVo0rOWP-8zV#9z(Un4f%VQ@*OW8<2^U{kK<V{i9nVQ@)nVMi&_Z08c4U^vWkW?V<sVPy2<U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<4aU`zB5VQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<3rVq5Y+Z4g7uW8<17U^vWdZ5f@&U_#r}V{i9nVQ@)uW7|G4V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*rY1tF`VPk5tW?V<sVPy2<U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<4aU`zB5VQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<3rVq5Y+Z4g7uW8<17U^vV5V`1oIX&m$1T#4e%U`y07Y0p&mZ7y%&U>s}6T#5r3VQ@xXVsx)lVo0rOWP-8zV#9z(Un4f%VQ@*OW8<2^U{kK<V{i9nVQ@)nVMi&_Z08c4U^vWkW?V<sVPy2<U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<4aU`zB5VQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<3rVq5Y+Z4g7uW8<17U^vWdZ5f@&U_#r}V{i9nVQ@)uW7|G4V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*rY1tF`VPk5tW?V<sVPy2<U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<4aU`zB5VQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<3rVq5Y+Z4g7uW8<17U^vV5V`1oIX&m$1T#4e%U`y07Y0p&mZ7y%&U>s}6T#5r3VQ@xXVsx)lVo0rOWP-8zV#9z(Un4f%VQ@*OW8<2^U{kK<V{i9nVQ@)nVMi&_Z08c4U^vWkW?V<sVPy2<U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<4aU`zB5VQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<3rVq5Y+Z4g7uW8<17U^vWdZ5f@&U_#r}V{i9nVQ@)uW7|G4V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*rY1tF`VPk5tW?V<sVPy2<U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<4aU`zB5VQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<3rVq5Y+Z4g7uW8<17U^vV5V`1oIX&m$1T#4e%U`y07Y0p&mZ7y%&U>s}6T#5r3VQ@xXVsx)lVo0rOWP-8zV#9z(Un4f%VQ@*OW8<2^U{kK<V{i9nVQ@)nVMi&_Z08c4U^vWkW?V<sVPy2<U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<4aU`zB5VQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@*SW@dE|V#A9_U>9#%V-K-@U^vWbY35|@U_#r}V{i9nVQ@(XVo4;5U_#r}V{i9nVQ@)oW8<4-Vq5Y+Z4g9;Vl5s0VQ@+uW8<3rVq5Y+Z4g7uW8<17"
-BLOCK_NAMES = ["minecraft:" + b for b in zlib.decompress(base64.b85decode(_B85)).decode("utf-8").split(",")]
+# Authoritative Block Registry (1,205 blocks from BuildPaste AllBlocksArray)
+_B64_BLOCKS = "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"
+BLOCK_NAMES = ["minecraft:" + b for b in zlib.decompress(base64.b64decode(_B64_BLOCKS)).decode("utf-8").split(",")]
 NUM_BLOCKS = len(BLOCK_NAMES)
+
 API_BASE = "https://us-central1-buildpastemod.cloudfunctions.net/v1"
 FACING = ["north", "east", "south", "west"]
 WOODS = ["oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "crimson", "warped", "bamboo"]
 
 
 def http_get(url: str, timeout: int = 30) -> Tuple[Optional[str], Optional[int], Optional[str]]:
+    """Zero-dependency HTTP GET with automatic fallback to urllib."""
     if requests is not None:
         try:
             r = requests.get(url, timeout=timeout)
@@ -48,7 +67,7 @@ def http_get(url: str, timeout: int = 30) -> Tuple[Optional[str], Optional[int],
         except Exception as e:
             return None, 0, str(e)
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "BuildPasteCLI/4.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "BuildPasteCLI/4.1"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read().decode("utf-8"), r.status, None
     except urllib.error.HTTPError as e:
@@ -58,6 +77,7 @@ def http_get(url: str, timeout: int = 30) -> Tuple[Optional[str], Optional[int],
 
 
 def extract_build_ids(raw_input: str) -> List[str]:
+    """Extract clean BuildPaste IDs from URLs, in-game paste commands, or raw slugs."""
     res = []
     for token in re.split(r'[,;|+\s]+', raw_input.strip()):
         s = token.strip()
@@ -127,6 +147,7 @@ def rotate_pos(x: int, y: int, z: int, sx: int, sy: int, sz: int, rot: int) -> T
 
 
 def migrate_1_21_item(item: Any) -> Any:
+    """Migrate legacy 1.20 item NBT compounds to modern 1.20.5+ / 1.21 item components."""
     if nbtlib is None or not isinstance(item, nbtlib.Compound):
         return item
     ni = nbtlib.Compound(dict(item))
@@ -195,6 +216,7 @@ def parse_snbt(raw: Any, x: int, y: int, z: int, default_name: str, mig_1_21: bo
 
 
 def decompose_recipe(block: str, count: int) -> List[Tuple[str, float, str]]:
+    """Decompose placed crafted blocks into raw gathering materials with usage details."""
     b = block.replace("minecraft:", "")
     w = next((x for x in WOODS if x in b), None)
     cb = b.replace("_", " ").title()
@@ -334,7 +356,7 @@ def process_target(bid: str, args: argparse.Namespace, total_targets: int) -> Di
 
     gen_schem = args.format in ("schem", "both", "all")
     gen_lm = args.format in ("litematic", "both", "all")
-    
+
     schem = mcschematic.MCSchematic() if (gen_schem and mcschematic is not None) else None
     region = Region(0, 0, 0, nsx, nsy, nsz) if (gen_lm and Schematic is not None) else None
 
@@ -458,7 +480,7 @@ Examples:
   buildpaste j44NMDxmry5HdPTIHWnO
   buildpaste "j44NMDxmry5HdPTIHWnO,Z1mEzZCGvVajvPxpRjdK;euL6i6JyOwBxUGBxl00Z" --materials-only
   buildpaste euL6i6JyOwBxUGBxl00Z --1-21 --overwrite
-  buildpaste -i builds.txt -d C:\\schematics -j 4
+  buildpaste -i builds.txt -d C:\schematics -j 4
         """
     )
     p.add_argument("targets", nargs="*", help="BuildPaste ID(s), URL(s), or delimited list (e.g. 'id1,id2')")
