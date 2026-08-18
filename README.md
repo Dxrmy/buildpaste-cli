@@ -34,6 +34,22 @@ pip install -r requirements.txt
 
 *(On Windows, you can also run `buildpaste.bat` directly from Command Prompt or PowerShell).*
 
+**PowerShell one-liner (no manual clone needed):**
+
+```powershell
+# Download and run (choose Install or Portable on first run)
+irm https://raw.githubusercontent.com/Dxrmy/buildpaste-cli/main/buildpaste.ps1 | iex
+```
+
+Or save it locally and run it any time:
+
+```powershell
+# Once: download the runner
+Invoke-WebRequest https://raw.githubusercontent.com/Dxrmy/buildpaste-cli/main/buildpaste.ps1 -OutFile buildpaste.ps1
+# Then: run it — choose Install (permanent) or Portable (auto-cleans temp files)
+.\buildpaste.ps1 --premium "https://buildpaste.net/build/premium-..."
+```
+
 ## Usage Examples
 
 **1. Download a Build (Both Formats)**
@@ -53,7 +69,13 @@ python buildpaste.py --premium "https://buildpaste.net/build/premium-spacious-ma
 ```
 Pass the full premium build page URL with `--premium`. Works with all flags, batch processing, and format options.
 
-**4. Survival Materials & Recipe Breakdown**
+**4. Fix Version-Mismatch Crashes (`--strip-states`)**
+```bash
+python buildpaste.py --premium "https://buildpaste.net/build/premium-..." -f litematic --strip-states
+```
+Some older builds carry block state properties (e.g. wall `west="false"`) that don't exist in newer MC versions and can crash Litematica. `--strip-states` removes those incompatible properties for safe loading.
+
+**5. Survival Materials & Recipe Breakdown**
 ```bash
 python buildpaste.py j44NMDxmry5HdPTIHWnO --materials-only
 ```

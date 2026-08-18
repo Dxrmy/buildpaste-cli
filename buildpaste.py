@@ -58,13 +58,18 @@ FACING = ["north", "east", "south", "west"]
 WOODS = ["oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "crimson", "warped", "bamboo"]
 
 # Minecraft version -> data version mapping for litematic metadata
-# Extend this list as needed
+# Source: https://minecraft.wiki/w/Data_version
 MC_DATA_VERSIONS = {
-    "1.18.2": 2975, "1.19": 3105, "1.19.2": 3120, "1.20": 3465,
-    "1.20.2": 3578, "1.20.4": 3700, "1.20.5": 3837, "1.21": 3955,
-    "1.21.2": 4082, "1.21.4": 4189, "1.21.5": 4284, "1.21.6": 4286,
-    "1.21.7": 4288, "1.21.8": 4299, "1.21.9": 4301, "1.21.10": 4302,
-    "1.21.11": 4309, "26.2": 4903,
+    "1.16": 2566, "1.16.1": 2567, "1.16.2": 2578, "1.16.3": 2578,
+    "1.16.4": 2580, "1.16.5": 2586, "1.17": 2724, "1.17.1": 2730,
+    "1.18": 2849, "1.18.1": 2860, "1.18.2": 2975,
+    "1.19": 3105, "1.19.1": 3117, "1.19.2": 3120, "1.19.3": 3218, "1.19.4": 3337,
+    "1.20": 3465, "1.20.1": 3465, "1.20.2": 3578, "1.20.3": 3698, "1.20.4": 3700,
+    "1.20.5": 3837, "1.20.6": 3839,
+    "1.21": 3955, "1.21.1": 3955, "1.21.2": 4082, "1.21.3": 4083,
+    "1.21.4": 4189, "1.21.5": 4284, "1.21.6": 4286, "1.21.7": 4288,
+    "1.21.8": 4299, "1.21.9": 4301, "1.21.10": 4302, "1.21.11": 4309,
+    "26.1": 4736, "26.1.1": 4815, "26.1.2": 4816, "26.2": 4903,
 }
 _DEFAULT_MC_DATA_VERSION = 4903
 
@@ -363,6 +368,8 @@ def process_target(bid: str, args: argparse.Namespace, total_targets: int) -> Di
     bname = info.get("name") or f"Build_{bid}"
 
     if args.info:
+        if not info:
+            return {"success": False, "id": bid, "error": f"Build not found: {bid}"}
         return {
             "success": True, "id": bid, "name": bname, "block_count": info.get("blockCount"),
             "category": info.get("category"), "description": info.get("description"),
@@ -434,7 +441,13 @@ def process_target(bid: str, args: argparse.Namespace, total_targets: int) -> Di
                     sk = (b_name, rot_data)
                     bs = state_cache.get(sk)
                     if bs is None:
-                        props = dict(p.split("=", 1) for p in rot_data[1:-1].split(",") if "=" in p) if (rot_data and rot_data.startswith("[")) else {}
+                        props = {}
+                        if rot_data and rot_data.startswith("["):
+                            raw = dict(p.split("=", 1) for p in rot_data[1:-1].split(",") if "=" in p)
+                            if args.strip_states:
+                                props = {k: v for k, v in raw.items() if v not in ("true", "false")}
+                            else:
+                                props = raw
                         bs = BlockState(b_name, **props)
                         state_cache[sk] = bs
                     region[rx, ry, rz] = bs
@@ -494,7 +507,7 @@ def process_target(bid: str, args: argparse.Namespace, total_targets: int) -> Di
             log(f"Saved Litematica schematic: {lp}")
 
     return {
-        "success": bool(gen_files), "id": bid, "name": bname,
+        "success": True, "id": bid, "name": bname,
         "dimensions": {"x": nsx, "y": nsy, "z": nsz, "volume": nsx * nsy * nsz, "rotation_deg": rot},
         "files": gen_files,
         "placed_blocks": placed_dict if args.materials else None,
@@ -540,6 +553,7 @@ Examples:
     p.add_argument("-w", "--overwrite", action="store_true", help="Overwrite existing output files")
     p.add_argument("-v", "--mc-version", default="26.2", help="Target Minecraft version for API fetch and litematic metadata (default: 26.2). Use e.g. '1.21.4' to convert output to a different version")
     p.add_argument("--premium", action="store_true", help="Treat URLs as premium build links (auto-detected in most cases)")
+    p.add_argument("--strip-states", action="store_true", help="Strip incompatible block state properties (fixes crashes on version mismatch)")
 
     args = p.parse_args()
 
@@ -569,6 +583,11 @@ Examples:
     else:
         with ThreadPoolExecutor(max_workers=min(args.threads, tot)) as pool:
             results = list(pool.map(lambda bid: process_target(bid, args, tot), all_ids))
+
+    any_errors = False
+    for res in results:
+        if not res.get("success"):
+            any_errors = True
 
     if not args.json and not args.quiet:
         for res in results:
@@ -606,9 +625,38 @@ Examples:
                     print(f"Total Placed Blocks: {sum(placed.values()):,}\n")
             else:
                 print(f"Error processing {res.get('id')}: {res.get('error')}", file=sys.stderr)
+                any_errors = True
+
+    if args.materials_only and args.quiet:
+        for res in results:
+            if res.get("success"):
+                placed = res.get("placed_blocks", {})
+                raw = res.get("raw_ingredients", {})
+                print(f"\n========================================")
+                print(f"MATERIALS BREAKDOWN: {res.get('name')}")
+                print(f"========================================")
+                print(f"\n[1] RAW GATHERING INGREDIENTS & WHAT THEY GO TO:")
+                for item, data in list(raw.items())[:25]:
+                    cname = item.replace("minecraft:", "").replace("_", " ").title()
+                    print(f"\n  - {cname}: {data['total']:,} ({data['stack_str']})")
+                    for u in data.get("used_for", [])[:6]:
+                        print(f"      -> {u['detail']}")
+                    if len(data.get("used_for", [])) > 6:
+                        print(f"      -> ... and {len(data['used_for']) - 6} more usages")
+                if len(raw) > 25:
+                    print(f"\n  ... and {len(raw) - 25} more raw material categories")
+                print(f"\n[2] PLACED BLOCKS LIST ({len(placed)} unique blocks):")
+                for block, count in list(placed.items())[:15]:
+                    print(f"  - {block.replace('minecraft:', '').replace('_', ' ').title()}: {count:,}")
+                if len(placed) > 15:
+                    print(f"  ... and {len(placed) - 15} more block types")
+                print(f"Total Placed Blocks: {sum(placed.values()):,}\n")
 
     if args.json:
         print(json.dumps(results[0] if tot == 1 else results, indent=2))
+
+    if any_errors:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
