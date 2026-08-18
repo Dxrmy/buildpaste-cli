@@ -57,6 +57,17 @@ API_BASE = "https://us-central1-buildpastemod.cloudfunctions.net/v1"
 FACING = ["north", "east", "south", "west"]
 WOODS = ["oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "crimson", "warped", "bamboo"]
 
+# Minecraft version -> data version mapping for litematic metadata
+# Extend this list as needed
+MC_DATA_VERSIONS = {
+    "1.18.2": 2975, "1.19": 3105, "1.19.2": 3120, "1.20": 3465,
+    "1.20.2": 3578, "1.20.4": 3700, "1.20.5": 3837, "1.21": 3955,
+    "1.21.2": 4082, "1.21.4": 4189, "1.21.5": 4284, "1.21.6": 4286,
+    "1.21.7": 4288, "1.21.8": 4299, "1.21.9": 4301, "1.21.10": 4302,
+    "1.21.11": 4309, "26.2": 4903,
+}
+_DEFAULT_MC_DATA_VERSION = 4903
+
 
 def http_get(url: str, timeout: int = 30) -> Tuple[Optional[str], Optional[int], Optional[str]]:
     """Zero-dependency HTTP GET with automatic fallback to urllib."""
@@ -477,7 +488,8 @@ def process_target(bid: str, args: argparse.Namespace, total_targets: int) -> Di
         if os.path.exists(lp) and not args.overwrite:
             log(f"Notice: {lp} already exists (use -w to overwrite)")
         else:
-            Schematic(name=bname, author="BuildPaste", regions={"Region": region}).save(lp)
+            mc_dv = MC_DATA_VERSIONS.get(args.mc_version, _DEFAULT_MC_DATA_VERSION)
+            Schematic(name=bname, author="BuildPaste", regions={"Region": region}, mc_version=mc_dv).save(lp)
             gen_files.append({"format": "litematic", "path": os.path.abspath(lp), "size_bytes": os.path.getsize(lp), "nbt_entities": nbt_count})
             log(f"Saved Litematica schematic: {lp}")
 
@@ -526,7 +538,7 @@ Examples:
     p.add_argument("--json", action="store_true", help="Output machine-readable JSON")
     p.add_argument("-q", "--quiet", action="store_true", help="Suppress human-readable progress logs")
     p.add_argument("-w", "--overwrite", action="store_true", help="Overwrite existing output files")
-    p.add_argument("-v", "--mc-version", default="26.2", help="Minecraft mod version override (default: 26.2)")
+    p.add_argument("-v", "--mc-version", default="26.2", help="Target Minecraft version for API fetch and litematic metadata (default: 26.2). Use e.g. '1.21.4' to convert output to a different version")
     p.add_argument("--premium", action="store_true", help="Treat URLs as premium build links (auto-detected in most cases)")
 
     args = p.parse_args()
