@@ -5,6 +5,7 @@ A powerful, ultra-fast, and stateless command-line interface for downloading Min
 ## Features
 
 - **Direct Download**: Download any build by ID, full website URL, or in-game `/paste <ID>` command.
+- **Premium Build Support**: Download premium-locked builds using `--premium` with the full build page URL.
 - **Dual Format Support**: Export to standard Sponge Schematics (`.schem`) or native Litematica format (`.litematic`) individually or simultaneously.
 - **Full NBT & TileEntity Preservation**: Retains complete chest inventories, enchanted items, armor durability, custom fireworks, banners, and campfire data.
 - **1.20 ➔ 1.21 Component Migration**: Automatically convert legacy item NBT compounds into modern 1.20.5+ and 1.21 item components for modern container compatibility.
@@ -46,7 +47,13 @@ python buildpaste.py "https://buildpaste.net/build/mansion-survival-house-j44NMD
 python buildpaste.py "/paste j44NMDxmry5HdPTIHWnO" -f litematic -o my_mansion
 ```
 
-**3. Survival Materials & Recipe Breakdown**
+**3. Premium Build Download**
+```bash
+python buildpaste.py --premium "https://buildpaste.net/build/premium-spacious-mansion_XXXX"
+```
+Pass the full premium build page URL with `--premium`. Works with all flags, batch processing, and format options.
+
+**4. Survival Materials & Recipe Breakdown**
 ```bash
 python buildpaste.py j44NMDxmry5HdPTIHWnO --materials-only
 ```
