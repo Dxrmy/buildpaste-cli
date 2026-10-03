@@ -1,6 +1,6 @@
 # BuildPaste CLI
 
-A powerful, ultra-fast, and stateless command-line interface for downloading Minecraft builds from [BuildPaste](https://buildpaste.net) directly into `.schem` (WorldEdit / Sponge) or `.litematic` (Litematica) schematic formats.
+A command-line interface for downloading Minecraft builds from [BuildPaste](https://buildpaste.net) into `.schem` (WorldEdit / Sponge) or `.litematic` (Litematica) schematic formats.
 
 ## Features
 
@@ -16,11 +16,11 @@ A powerful, ultra-fast, and stateless command-line interface for downloading Min
 
 ## Automation & Scripting Features
 
-BuildPaste CLI was designed to integrate cleanly into automated build workflows, CI/CD pipelines, and shell scripts:
-- **Machine-Readable JSON (`--json`)**: Add `--json` to any command for clean, parseable JSON on `stdout`.
-- **Standard Exit Codes**: Exits with status `0` on success and `1` on failure (e.g. invalid ID or network errors).
-- **Flexible Input Normalization**: Automatically extracts clean Build IDs whether given raw IDs, web URLs, or in-game command strings.
-- **Zero-Dependency Fallback**: Automatically falls back to standard Python library `urllib` if `requests` is not installed.
+Notes for scripting:
+- `--json` prints machine-readable JSON on `stdout`.
+- Exit code is `0` on success and `1` on failure.
+- Build IDs are extracted from raw IDs, web URLs, or in-game command strings.
+- Falls back to `urllib` if `requests` is not installed.
 
 ## Installation
 
