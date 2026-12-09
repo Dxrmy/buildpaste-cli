@@ -23,8 +23,14 @@ function Get-Script {
     if (Test-Path (Join-Path $DestDir "buildpaste.py")) { return }
     New-Item -ItemType Directory -Path $DestDir -Force | Out-Null
     Write-Host "  Cloning buildpaste-cli..." -ForegroundColor Cyan
-    git clone --depth 1 $REPO_URL $DestDir 2>&1 | Out-Null
-    if (-not (Test-Path (Join-Path $DestDir "buildpaste.py"))) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        git clone --quiet --depth 1 $REPO_URL $DestDir 2>$null
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $DestDir "buildpaste.py"))) {
         throw "Clone failed - buildpaste.py not found."
     }
 }
@@ -76,26 +82,33 @@ switch ($choice) {
         }
     }
     "2" {
-        if ($choice -eq "2" -and $installed -and $CliArgs.Count -eq 0) {
+        if ($installed) {
             Write-Host "Reinstalling (fresh clone)..." -ForegroundColor Cyan
             Remove-Item -Recurse -Force $INSTALL_DIR -ErrorAction SilentlyContinue
             Get-Script -DestDir $INSTALL_DIR
             Write-Host "Reinstalled." -ForegroundColor Green
-        }
-        # Portable run
-        Write-Host "Running as portable (temp files will be cleaned up)..." -ForegroundColor Cyan
-        try {
-            Get-Script -DestDir $TEMP_DIR
-            $SCRIPT = Join-Path $TEMP_DIR "buildpaste.py"
+            $SCRIPT = Join-Path $INSTALL_DIR "buildpaste.py"
             if ($CliArgs.Count -eq 0) {
                 python $SCRIPT --help
             } else {
                 python $SCRIPT @CliArgs
             }
-        } finally {
-            Write-Host "Cleaning up temporary files..." -ForegroundColor DarkGray
-            Remove-Item -Recurse -Force $TEMP_DIR -ErrorAction SilentlyContinue
-            Write-Host "Done." -ForegroundColor DarkGray
+        } else {
+            # Portable run
+            Write-Host "Running as portable (temp files will be cleaned up)..." -ForegroundColor Cyan
+            try {
+                Get-Script -DestDir $TEMP_DIR
+                $SCRIPT = Join-Path $TEMP_DIR "buildpaste.py"
+                if ($CliArgs.Count -eq 0) {
+                    python $SCRIPT --help
+                } else {
+                    python $SCRIPT @CliArgs
+                }
+            } finally {
+                Write-Host "Cleaning up temporary files..." -ForegroundColor DarkGray
+                Remove-Item -Recurse -Force $TEMP_DIR -ErrorAction SilentlyContinue
+                Write-Host "Done." -ForegroundColor DarkGray
+            }
         }
     }
     "3" {
