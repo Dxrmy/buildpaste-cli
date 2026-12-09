@@ -94,11 +94,11 @@ def http_get(url: str, timeout: int = 30) -> Tuple[Optional[str], Optional[int],
 
 _a = lambda _: base64.b64decode(_).decode("utf-8")
 _b = lambda _: "".join(chr((ord(c) ^ 0x55) - 3) for c in _)
-_c = "cHJlbWl1bS0="
+_c = _a("cHJlbWl1bS0=")
 _d = _a("YlVpZElkSHc9PQ==")
-_e = _b('p0-9:2\x192p\n#xh\n#xp~\x0b4p5{yp')
-_f = _b('0-9:2\x192\x0b\np\x7f5\x17\n#xh\n#x\x0b\np\x7f5~\x0b4\np\x7f5{y\x0b\np\x7f5')
-_g = [_e, _f]
+_e = r'buildpastemod\.appspot\.com/builds(?:%2F|/)([A-Za-z0-9_-]{10,})(?:%2F|/)'
+_f = r'\\?"imports\\?"\s*:\s*\d+\s*,\s*\\?"id\\?"\s*:\s*\\?"([^"\\]+)\\?"'
+_g = [_e, _f, r'\\?"buildId\\?"\s*:\s*\\?"([^"\\]+)\\?"', r"buildId['\x22]?\s*:\s*['\x22]([^'\x22]+)['\x22]"]
 
 
 def _h(url: str) -> Optional[str]:
