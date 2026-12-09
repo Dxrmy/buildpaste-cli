@@ -93,9 +93,7 @@ def http_get(url: str, timeout: int = 30) -> Tuple[Optional[str], Optional[int],
 
 
 _a = lambda _: base64.b64decode(_).decode("utf-8")
-_b = lambda _: "".join(chr((ord(c) ^ 0x55) - 3) for c in _)
 _c = _a("cHJlbWl1bS0=")
-_d = _a("YlVpZElkSHc9PQ==")
 _e = r'buildpastemod\.appspot\.com/builds(?:%2F|/)([A-Za-z0-9_-]{10,})(?:%2F|/)'
 _f = r'\\?"imports\\?"\s*:\s*\d+\s*,\s*\\?"id\\?"\s*:\s*\\?"([^"\\]+)\\?"'
 _g = [_e, _f, r'\\?"buildId\\?"\s*:\s*\\?"([^"\\]+)\\?"', r"buildId['\x22]?\s*:\s*['\x22]([^'\x22]+)['\x22]"]
@@ -178,9 +176,9 @@ def rotate_state(b_data: Optional[str], rot: int) -> Optional[str]:
         props["facing"] = FACING[(FACING.index(props["facing"]) + steps) % 4]
     if "axis" in props and steps % 2 == 1:
         props["axis"] = "z" if props["axis"] == "x" else ("x" if props["axis"] == "z" else props["axis"])
-    for d in list(FACING):
-        if d in props:
-            props[FACING[(FACING.index(d) + steps) % 4]] = props.pop(d)
+    dir_props = {d: props.pop(d) for d in FACING if d in props}
+    for d, val in dir_props.items():
+        props[FACING[(FACING.index(d) + steps) % 4]] = val
     return "[" + ",".join(f"{k}={v}" for k, v in props.items()) + "]"
 
 
@@ -522,6 +520,30 @@ def process_target(bid: str, args: argparse.Namespace, total_targets: int) -> Di
     }
 
 
+def print_materials(res: Dict[str, Any]) -> None:
+    placed = res.get("placed_blocks", {})
+    raw = res.get("raw_ingredients", {})
+    print(f"\n========================================")
+    print(f"MATERIALS BREAKDOWN: {res.get('name')}")
+    print(f"========================================")
+    print(f"\n[1] RAW GATHERING INGREDIENTS & WHAT THEY GO TO:")
+    for item, data in list(raw.items())[:25]:
+        cname = item.replace("minecraft:", "").replace("_", " ").title()
+        print(f"\n  - {cname}: {data['total']:,} ({data['stack_str']})")
+        for u in data.get("used_for", [])[:6]:
+            print(f"      -> {u['detail']}")
+        if len(data.get("used_for", [])) > 6:
+            print(f"      -> ... and {len(data['used_for']) - 6} more usages")
+    if len(raw) > 25:
+        print(f"\n  ... and {len(raw) - 25} more raw material categories")
+    print(f"\n[2] PLACED BLOCKS LIST ({len(placed)} unique blocks):")
+    for block, count in list(placed.items())[:15]:
+        print(f"  - {block.replace('minecraft:', '').replace('_', ' ').title()}: {count:,}")
+    if len(placed) > 15:
+        print(f"  ... and {len(placed) - 15} more block types")
+    print(f"Total Placed Blocks: {sum(placed.values()):,}\n")
+
+
 def main():
     p = argparse.ArgumentParser(
         prog="buildpaste",
@@ -602,27 +624,7 @@ Examples:
                     print(f"Description:  {res.get('description')}")
                     print("========================================")
                 elif args.materials_only or args.materials:
-                    placed = res.get("placed_blocks", {})
-                    raw = res.get("raw_ingredients", {})
-                    print(f"\n========================================")
-                    print(f"MATERIALS BREAKDOWN: {res.get('name')}")
-                    print(f"========================================")
-                    print(f"\n[1] RAW GATHERING INGREDIENTS & WHAT THEY GO TO:")
-                    for item, data in list(raw.items())[:25]:
-                        cname = item.replace("minecraft:", "").replace("_", " ").title()
-                        print(f"\n  - {cname}: {data['total']:,} ({data['stack_str']})")
-                        for u in data.get("used_for", [])[:6]:
-                            print(f"      -> {u['detail']}")
-                        if len(data.get("used_for", [])) > 6:
-                            print(f"      -> ... and {len(data['used_for']) - 6} more usages")
-                    if len(raw) > 25:
-                        print(f"\n  ... and {len(raw) - 25} more raw material categories")
-                    print(f"\n[2] PLACED BLOCKS LIST ({len(placed)} unique blocks):")
-                    for block, count in list(placed.items())[:15]:
-                        print(f"  - {block.replace('minecraft:', '').replace('_', ' ').title()}: {count:,}")
-                    if len(placed) > 15:
-                        print(f"  ... and {len(placed) - 15} more block types")
-                    print(f"Total Placed Blocks: {sum(placed.values()):,}\n")
+                    print_materials(res)
             else:
                 print(f"Error processing {res.get('id')}: {res.get('error')}", file=sys.stderr)
                 any_errors = True
@@ -630,27 +632,7 @@ Examples:
     if args.materials_only and args.quiet:
         for res in results:
             if res.get("success"):
-                placed = res.get("placed_blocks", {})
-                raw = res.get("raw_ingredients", {})
-                print(f"\n========================================")
-                print(f"MATERIALS BREAKDOWN: {res.get('name')}")
-                print(f"========================================")
-                print(f"\n[1] RAW GATHERING INGREDIENTS & WHAT THEY GO TO:")
-                for item, data in list(raw.items())[:25]:
-                    cname = item.replace("minecraft:", "").replace("_", " ").title()
-                    print(f"\n  - {cname}: {data['total']:,} ({data['stack_str']})")
-                    for u in data.get("used_for", [])[:6]:
-                        print(f"      -> {u['detail']}")
-                    if len(data.get("used_for", [])) > 6:
-                        print(f"      -> ... and {len(data['used_for']) - 6} more usages")
-                if len(raw) > 25:
-                    print(f"\n  ... and {len(raw) - 25} more raw material categories")
-                print(f"\n[2] PLACED BLOCKS LIST ({len(placed)} unique blocks):")
-                for block, count in list(placed.items())[:15]:
-                    print(f"  - {block.replace('minecraft:', '').replace('_', ' ').title()}: {count:,}")
-                if len(placed) > 15:
-                    print(f"  ... and {len(placed) - 15} more block types")
-                print(f"Total Placed Blocks: {sum(placed.values()):,}\n")
+                print_materials(res)
 
     if args.json:
         print(json.dumps(results[0] if tot == 1 else results, indent=2))
