@@ -1,5 +1,7 @@
 # BuildPaste CLI
 
+> **Update:** `--premium` URL resolution and `buildpaste.ps1` are updated and working.
+
 A command-line interface for downloading Minecraft builds from [BuildPaste](https://buildpaste.net) into `.schem` (WorldEdit / Sponge) or `.litematic` (Litematica) schematic formats.
 
 ## Features
